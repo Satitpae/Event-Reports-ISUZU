@@ -108,12 +108,13 @@ iframe { display:block; width:100%; min-height:620px; height:calc(100vh - 175px)
   <iframe id="power" title="Event Log Powermeter" src="/dashboard.html"></iframe>
   <section id="floodPanel" hidden>
     <nav class="flood-menu" aria-label="เมนู Flood Prevention">
-      <button data-flood-view="reports" aria-pressed="true" aria-controls="flood">Event Reports</button>
-      <button data-flood-view="hmi" aria-pressed="false" aria-controls="floodHmi">HMI</button>
+      <button data-flood-view="dashboard" aria-pressed="true" aria-controls="floodDashboard">Dashboard</button>
+      <button data-flood-view="environment" aria-pressed="false" aria-controls="floodHmi">Environment</button>
+      <button data-flood-view="reports" aria-pressed="false" aria-controls="flood">Event Reports</button>
       <button data-flood-view="status" aria-pressed="false" aria-controls="floodStatus">Status</button>
     </nav>
-    <iframe id="flood" title="Event Reports Flood Prevention System" src="/flood"></iframe>
-    <div id="floodHmi" role="region" aria-label="HMI" hidden>
+    <iframe id="flood" title="Event Reports Flood Prevention System" src="/flood" hidden></iframe>
+    <div id="floodHmi" role="region" aria-label="Environment" hidden>
  <div class="hm-heading"><div><h2>Environment</h2><p>สภาพแวดล้อมภายในโรงงาน</p></div><span class="hm-demo" id="hmDataStatus"></span></div>
  
  <div class="hm-grid">
@@ -122,7 +123,11 @@ iframe { display:block; width:100%; min-height:620px; height:calc(100vh - 175px)
   <section class="hm-metric" id="hmHumidity"><span class="hm-icon" aria-hidden="true"></span><h3>ความชื้นสัมพัทธ์</h3><div class="hm-value"><b></b><small>%RH</small></div><span class="hm-state"></span><div class="hm-meter"><i></i></div></section>
   <section class="hm-metric" id="hmPm"><span class="hm-icon" aria-hidden="true"></span><h3>PM2.5</h3><div class="hm-value"><b></b><small>µg/m³</small></div><span class="hm-state"></span><div class="hm-meter"><i></i></div></section>
   <section class="hm-metric" id="hmCo2"><span class="hm-icon" aria-hidden="true"></span><h3>CO₂</h3><div class="hm-value"><b></b><small>ppm</small></div><span class="hm-state"></span><div class="hm-meter"><i></i></div></section>
- </div><p class="hm-footer" id="hmDataNote"></p><div id="p01Mount"></div>
+ </div>
+</div>
+<div id="floodDashboard" role="region" aria-label="Dashboard">
+ <div class="hm-heading"><div><h2>Dashboard</h2><p>สถานะปั๊มและระดับน้ำทั้ง 4 จุด</p></div></div>
+ <div id="p01Mount"></div>
 </div>
   <div id="floodStatus" role="region" aria-label="Status" hidden><section class="hm-devices" aria-labelledby="hmDeviceTitle"><div class="hm-heading"><h2 id="hmDeviceTitle">สถานะการสื่อสาร</h2></div><p class="hm-footer">กำลังอ่านสถานะการสื่อสาร…</p><div class="hm-device-grid"></div></section></div>
   </section>
@@ -211,9 +216,6 @@ const environmentScenarios = {"actual": {"temperature": null, "humidity": null, 
 function setEnvironmentScenario(key) {
  const data=environmentScenarios[key];
  document.getElementById('hmDataStatus').textContent=key==='actual'?'ค่าจริงจาก MySQL':'ข้อมูลจำลองสำหรับออกแบบ';
- document.getElementById('hmDataNote').textContent=key==='actual'
-  ? 'ข้อมูลเซนเซอร์ ณ '+data.timestamp+' · ชุดข้อมูลที่อ่านมาแสดง · เกณฑ์สีอยู่ระหว่างตรวจสอบกับ Setpoint หน้างาน'
-  : 'ข้อมูลจำลองสำหรับทดสอบกราฟิกและไอคอน';
  for(const button of document.querySelectorAll('[data-scenario]')) button.setAttribute('aria-pressed',String(button.dataset.scenario===key));
  const metrics=[
   ['hmTemperature',data.temperature,45,data.temperature>=35,'อากาศร้อน','อุณหภูมิปกติ','🌡️','☀️'],

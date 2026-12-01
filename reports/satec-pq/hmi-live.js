@@ -44,10 +44,7 @@ async function refreshHmi() {
       const actualButton = document.querySelector('[data-scenario="actual"]');
       if (!actualButton || actualButton.getAttribute('aria-pressed') === 'true') {
         setEnvironmentScenario('actual');
-        document.getElementById('hmDataNote').textContent =
-          (snapshot.errors?.environment ? 'อ่านข้อมูลใหม่ไม่ได้ · ' : '') +
-          'เวลาข้อมูล '+Object.values(snapshot.environment.sourceTimes).filter(Boolean).sort().join(' / ')+
-          ' · ตรวจข้อมูลทุก 60 วินาที · เกณฑ์สีสำหรับการแสดงผล';
+        if (snapshot.errors?.environment) document.getElementById('hmDataStatus').textContent='อ่านข้อมูลใหม่ไม่ได้';
       }
     }
     renderStations(snapshot.stations);

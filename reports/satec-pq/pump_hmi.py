@@ -69,11 +69,26 @@ def station_panels(template):
     return '<div class="pump-stations">'+''.join(panels)+'</div>'
 
 
-def read_stations(password, devices, communication_error=False):
+def outage_info(online, event_time, previous, checked_at):
+    if online:
+        return None,None
+    if event_time:
+        return str(event_time),'event'
+    if previous and previous.get('plcOnline') is False and previous.get('lostSince'):
+        return previous['lostSince'],previous.get('lostTimeSource','observed')
+    return checked_at,'observed'
+
+
+def read_stations(password, devices, communication_error=False, previous=None):
     from hmi_reader import timestamp
     import pymysql
     rows={}
+    outage_events={}
     water_error=None
+    def online(name):
+        device=next((d for d in devices if d['device']==name),{})
+        return (not communication_error and device.get('readStatus')=='value_received'
+                and device.get('communicationValue')==0)
     try:
         if not password:
             raise ValueError('MySQL password is not configured')
@@ -88,12 +103,17 @@ def read_stations(password, devices, communication_error=False):
                     cursor.execute(f'SELECT DataDateTime,{field} FROM datatbl_env_waterlevel '
                                    'WHERE Device=%s ORDER BY DataDateTime DESC LIMIT 1',(field,))
                     rows[config['id']]=cursor.fetchone()
+                for config in STATIONS:
+                    if online('PLC_'+config['id']) or communication_error:
+                        continue
+                    cursor.execute('SELECT DataDateTime FROM events WHERE BINARY UserKey=%s '
+                                   'AND EndDateTime IS NULL AND DataDateTime<=NOW() '
+                                   'ORDER BY DataDateTime DESC,ID DESC LIMIT 1',
+                                   ('Commu_Status_PLC_'+config['id'],))
+                    event=cursor.fetchone()
+                    if event:outage_events[config['id']]=event['DataDateTime']
     except Exception as error:
         water_error=type(error).__name__
-    def online(name):
-        device=next((d for d in devices if d['device']==name),{})
-        return (not communication_error and device.get('readStatus')=='value_received'
-                and device.get('communicationValue')==0)
     results=[]
     for config in STATIONS:
         plc_online=online('PLC_'+config['id'])
@@ -102,6 +122,9 @@ def read_stations(password, devices, communication_error=False):
                                   int(os.environ.get('PQ_HVIEW_PORT','1001')),
                                   'PLC_'+config['id'],config['count']) if plc_online else {}
         station=build_station(config,rows.get(config['id']),signals,plc_online,water_online,timestamp())
+        prior=next((s for s in (previous or []) if s.get('id')==config['id']),None)
+        station['lostSince'],station['lostTimeSource']=outage_info(
+            plc_online,outage_events.get(config['id']),prior,station['pumpTime'])
         if water_error:station['errors']['water']=water_error;station['waterLevel']=None
         results.append(station)
     return results

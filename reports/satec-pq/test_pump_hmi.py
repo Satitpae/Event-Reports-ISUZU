@@ -1,6 +1,6 @@
 import unittest
 from unittest.mock import patch
-from pump_hmi import build_pumps, read_pump_signals, STATIONS, build_station
+from pump_hmi import build_pumps, read_pump_signals, STATIONS, build_station, outage_info
 
 
 class PumpHmiTests(unittest.TestCase):
@@ -43,6 +43,16 @@ class PumpHmiTests(unittest.TestCase):
                               {1:-1,2:-1},False,True,'now')
         self.assertEqual(station['waterLevel'],26)
         self.assertEqual(station['pumps'][0]['state'],'offline')
+
+    def test_outage_uses_event_start_and_clears_on_recovery(self):
+        self.assertEqual(outage_info(False,'2026-12-01 15:39:51',None,'2026-12-01T16:00:00+07:00'),
+                         ('2026-12-01 15:39:51','event'))
+        self.assertEqual(outage_info(True,'old',{'lostSince':'old'},'now'),(None,None))
+
+    def test_observed_outage_time_is_not_reset_each_poll(self):
+        old={'plcOnline':False,'lostSince':'2026-12-01T16:00:00+07:00','lostTimeSource':'observed'}
+        self.assertEqual(outage_info(False,None,old,'later'),(old['lostSince'],'observed'))
+        self.assertEqual(outage_info(False,None,None,'first'),('first','observed'))
 
 
 if __name__ == '__main__':

@@ -26,14 +26,17 @@ function renderPumpStation(config, station) {
   const overload=pumps.filter(p=>p.state==='overload').length;
   const unknown=pumps.filter(p=>p.state==='unknown').length;
   get('Summary').textContent=`ปั๊มทั้งหมด ${config.count} ตัว · ` + (online ? `ทำงาน ${running} ตัว`+(overload ? ` · Overload ${overload} ตัว`:'')+(unknown ? ` · รอยืนยัน ${unknown} ตัว`:'') : 'ขาดการสื่อสาร');
-  get('Plc').textContent='PLC_'+config.id+' · '+(online?'สื่อสารได้':'ขาดการสื่อสาร');
+  const lost=station?.lostSince;
+  const lostDate=lost ? new Date(lost.includes('T')?lost:lost.replace(' ','T')+'+07:00') : null;
+  const lostText=lostDate && !Number.isNaN(lostDate.valueOf()) ? lostDate.toLocaleString('th-TH-u-ca-gregory',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'';
+  const detail=lostText ? (station.lostTimeSource==='event'?' · ตั้งแต่ ':' · ตรวจพบเมื่อ ')+lostText:'';
+  get('Plc').textContent='PLC_'+config.id+' · '+(online?'สื่อสารได้':'ขาดการสื่อสาร'+detail);
   const value=station?.waterLevel;
   const valid=station?.waterOnline===true && !station?.errors?.water && typeof value==='number' && Number.isFinite(value) && value>=0 && value<=100;
   panel.dataset.water=valid?'available':'unavailable';
   get('Level').textContent=valid ? value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'N/A';
   get('Fill').style.height=valid?value+'%':'0%';
   get('Tank').setAttribute('aria-label',valid?`ระดับน้ำ ${config.id} ${value}%`:`ยังไม่มีข้อมูลระดับน้ำ ${config.id}`);
-  get('WaterNote').textContent=valid?'ข้อมูลระดับน้ำ '+(station.waterTime||'—'):station?.waterOnline===false?'ขาดการสื่อสาร':'ยังไม่มีข้อมูลระดับน้ำ';
   get('Time').textContent=station?.pumpTime?'ตรวจสถานะปั๊ม '+new Date(station.pumpTime).toLocaleString('th-TH-u-ca-gregory',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'กำลังรอข้อมูลจากระบบ';
 }
 function renderStations(stations) {

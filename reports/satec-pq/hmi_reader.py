@@ -90,6 +90,7 @@ def refresh(output, password):
     result['stations'] = read_stations(
         password, result['devices'],
         result['errors'].get('communication') not in (None, 'SomeDevicesUnavailable'),
+        previous.get('stations'),
     )
     result['checkedAt'] = timestamp()
     temporary = output.with_suffix('.tmp')

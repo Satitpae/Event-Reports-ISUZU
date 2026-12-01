@@ -8,7 +8,7 @@
  body>header button,.flood-menu button{font-size:14px;padding:7px 12px;min-height:36px}
  #theme-toggle{font-size:13px}
  .flood-menu{padding:9px clamp(16px,3vw,36px)}
- #floodHmi{padding:22px clamp(16px,3vw,36px) 36px}
+ #floodHmi,#floodDashboard{padding:22px clamp(16px,3vw,36px) 36px}
  .hm-heading h2{font-size:24px}
  .hm-grid{gap:12px}
  .hm-weather{min-height:285px;padding:22px;border-radius:18px}

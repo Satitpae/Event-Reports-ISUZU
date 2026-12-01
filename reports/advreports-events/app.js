@@ -1,5 +1,5 @@
 const dataset=JSON.parse(document.getElementById('data').textContent);
-const all=dataset.events.filter(r=>typeof r.UserKey==='string'&&r.UserKey.trim()), types=new Map(dataset.eventtype.map(r=>[String(r.ID),r.Name]));
+const all=dataset.events.filter(r=>typeof r.UserKey==='string'&&r.UserKey.trim()).map(r=>r.UserKey.startsWith('Commu_Status_') ? {...r,UserKey:'Commu_Status'} : r), types=new Map(dataset.eventtype.map(r=>[String(r.ID),r.Name]));
 const $=id=>document.getElementById(id), fmt=n=>n.toLocaleString('en-US');
 const escapeHtml=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const dateLabel=v=>v?v.slice(8,10)+'/'+v.slice(5,7)+'/'+v.slice(0,4)+(v.length>10?' '+v.slice(11):''):'—';
@@ -9,10 +9,11 @@ const typeColor=id=>typeColors[id]||'#8996a6';
 const typeLabel=id=>types.get(String(id))||`Type ${id}`;
 const foundTypes=[...new Set(all.map(r=>String(r.Type??'unknown')))].sort((a,b)=>Number(a)-Number(b));
 const typeLegend=()=>foundTypes.map(id=>`<span><i style="background:${typeColor(id)}"></i>${escapeHtml(typeLabel(id))} (${escapeHtml(id)})</span>`).join('');
-let filtered=[],page=1,timer,selectedDay='',calendarMonth='';
+let historySelection=null,filtered=[],page=1,timer,selectedDay='',calendarMonth='';
 function option(select,value,label){const o=document.createElement('option');o.value=value;o.textContent=label;select.append(o);}
 const environmentSetpoints=['Temp Outdoor','CO2','Wind Speed','PM2.5','Humidity'];
-const devices=new Map(environmentSetpoints.map(name=>[name,name]));for(const r of all){const n=deviceName(r);if(n)devices.set(n,n);}
+const devices=new Map([...environmentSetpoints,'Commu_Status'].map(name=>[name,name]));
+for(const r of all){const name=deviceName(r);if(name)devices.set(name,name);}
 for(const [v,n] of [...devices].sort((a,b)=>a[0].localeCompare(b[0])))option($('device'),v,n);
 for(const [id,name] of types)option($('type'),id,`${name} (${id})`);
 for(const msg of [...new Set(all.map(r=>r.Message).filter(Boolean))].sort())option($('message'),msg,msg);
@@ -36,13 +37,15 @@ document.title='Event Reports · EMS';
 function duration(r){if(!r.EndDateTime)return '—';const d=(Date.parse(r.EndDateTime.replace(' ','T')+'Z')-Date.parse(r.DataDateTime.replace(' ','T')+'Z'))/1000;if(!Number.isFinite(d)||d<0)return 'ตรวจสอบเวลา';const days=Math.floor(d/86400),h=Math.floor(d%86400/3600),m=Math.floor(d%3600/60);return `${days?days+' วัน ':''}${h} ชม. ${m} นาที ${d%60} วิ.`;}
 function tag(r){const cls=r.Message==='Status Fail'?'fail':r.Message==='Status Success'?'success':'';return `<span class="tag ${cls}">${escapeHtml(r.Message||'—')}</span>`;}
 function render(){
+ historySelection=null;
  const f={...Object.fromEntries(fields.map(k=>[k,$(k).value])),day:selectedDay};
  const invalid=f.from&&f.to&&f.from>f.to;
  filtered=invalid?[]:filterEvents(all,f);
  const countsBySetpoint = new Map();
  for (const row of invalid?[]:filterEvents(all,{...f,device:''})) countsBySetpoint.set(row.UserKey, (countsBySetpoint.get(row.UserKey) || 0) + 1);
- $('setpointTotals').innerHTML = environmentSetpoints.map(name =>
-   `<button class="card type-card ${f.device===name?'selected':''}" data-setpoint="${name}" aria-pressed="${f.device===name}"><div class="label">${name}</div><div class="number">${fmt(countsBySetpoint.get(name) || 0)}</div></button>`
+ const countFor = name => countsBySetpoint.get(name) || 0;
+ $('setpointTotals').innerHTML = [...environmentSetpoints,'Commu_Status'].map(name =>
+   `<button class="card type-card ${f.device===name?'selected':''}" data-setpoint="${name}" aria-pressed="${f.device===name}"><div class="label">${name}</div><div class="number">${fmt(countFor(name))}</div></button>`
  ).join('');
  $('filterNote').textContent=invalid?'วันที่เริ่มต้องไม่เกินวันที่สิ้นสุด':`แสดง ${fmt(filtered.length)} จาก ${fmt(all.length)} บันทึก${selectedDay?' · วันที่ '+dateLabel(selectedDay):''} · เรียงเวลาใหม่ไปเก่า`;
  $('historyTitle').textContent=selectedDay?`ประวัติเหตุการณ์วันที่ ${dateLabel(selectedDay)}`:'ประวัติเหตุการณ์';
@@ -59,7 +62,7 @@ function renderSetpoints(){
  if(!selectedDay)return;
  const groups=groupSetpoints(filtered),names=new Set(filtered.map(r=>r.UserKey));
  $('dailySetpointTitle').textContent=`Setpoint วันที่ ${dateLabel(selectedDay)}`;
- $('dailySetpointNote').textContent=`${names.size} ชื่อ · ${groups.length} Type · ${fmt(filtered.length)} บันทึกตามตัวกรอง · ใช้ชื่อ UserKey ตรงตามต้นฉบับ`;
+ $('dailySetpointNote').textContent=`${names.size} ชื่อ · ${groups.length} Type · ${fmt(filtered.length)} บันทึกตามตัวกรอง`;
  $('dailySetpointGroups').innerHTML=groups.map(g=>`<section class="setpoint-type"><h3><i class="type-dot" style="background:${typeColor(g.type)}"></i>${escapeHtml(typeLabel(g.type))} (Type ${escapeHtml(g.type)}) <small>· ${g.setpoints.length} ชื่อ</small></h3><div class="tablewrap"><table><thead><tr><th>ชื่อ Setpoint (UserKey)</th><th>จำนวนบันทึก</th><th>รายการ</th></tr></thead><tbody>${g.setpoints.map(s=>`<tr><td style="white-space:normal">${escapeHtml(s.name)}</td><td>${fmt(s.count)}</td><td><button class="link" data-setpoint="${escapeHtml(s.name)}" data-setpoint-type="${escapeHtml(g.type)}">ดูบันทึก</button></td></tr>`).join('')}</tbody></table></div></section>`).join('')||'<p class="empty">ไม่มี Setpoint ที่ตรงกับตัวกรองในวันนี้</p>';
 }
 function renderCalendar(f,invalid){
@@ -86,9 +89,13 @@ function charts(f,invalid){
  $('ranking').innerHTML=ordered.map(([key,v])=>`<button class="rank ${f.device===key?'rank-selected':''}" aria-pressed="${f.device===key}" data-device="${escapeHtml(key)}" title="${f.device===key?'ยกเลิกการเลือก':'ดู'} ${escapeHtml(v.name)}"><span>${escapeHtml(v.name)}</span><span class="track"><span style="width:${v.n/top*100}%"></span></span><b>${fmt(v.n)}</b></button>`).join('')||'<div class="empty">ไม่มีจุดสัญญาณในผลที่เลือก</div>';
 }
 function renderRows(){
- const size=Number($('pageSize').value),pages=Math.max(1,Math.ceil(filtered.length/size));page=Math.max(1,Math.min(page,pages));const start=(page-1)*size;
-$('rows').innerHTML=filtered.slice(start,start+size).map(r=>`<tr><td><span class="history-label" aria-hidden="true">เวลาเริ่ม</span><span>${dateLabel(r.DataDateTime)}</span></td><td><span class="history-label" aria-hidden="true">Setpoint / UserKey</span><span>${escapeHtml(r.UserKey||'ไม่ระบุ UserKey')}</span></td><td><span class="history-label" aria-hidden="true">ประเภท</span><span>${escapeHtml(types.get(String(r.Type))||r.Type||'—')}</span></td><td><span class="history-label" aria-hidden="true">ข้อความ</span><span>${tag(r)}</span></td><td><span class="history-label" aria-hidden="true">เวลาจบ</span><span>${dateLabel(r.EndDateTime)}</span></td><td><span class="history-label" aria-hidden="true">ระยะเวลาของรายการ</span><span>${duration(r)}</span></td></tr>`).join('')||'<tr><td colspan="6" class="empty">ไม่พบเหตุการณ์ที่ตรงกับตัวกรอง</td></tr>';
- $('count').textContent=`${fmt(filtered.length)} บันทึก`; $('pageInfo').textContent=`${filtered.length?fmt(start+1):0}–${fmt(Math.min(start+size,filtered.length))} · หน้า ${page}/${fmt(pages)}`;
+ const historyRows=historySelection ? filtered.filter(r=>r.UserKey===historySelection.name && String(r.Type)===historySelection.type) : filtered;
+ $('clearHistorySelection').hidden=!historySelection;
+ $('historySelection').textContent=historySelection ? `${historySelection.name} · Type ${historySelection.type}` : '';
+
+ const size=Number($('pageSize').value),pages=Math.max(1,Math.ceil(historyRows.length/size));page=Math.max(1,Math.min(page,pages));const start=(page-1)*size;
+$('rows').innerHTML=historyRows.slice(start,start+size).map(r=>`<tr><td><span class="history-label" aria-hidden="true">เวลาเริ่ม</span><span>${dateLabel(r.DataDateTime)}</span></td><td><span class="history-label" aria-hidden="true">Setpoint / UserKey</span><span>${escapeHtml(r.UserKey||'ไม่ระบุ UserKey')}</span></td><td><span class="history-label" aria-hidden="true">ประเภท</span><span>${escapeHtml(types.get(String(r.Type))||r.Type||'—')}</span></td><td><span class="history-label" aria-hidden="true">ข้อความ</span><span>${tag(r)}</span></td><td><span class="history-label" aria-hidden="true">เวลาจบ</span><span>${dateLabel(r.EndDateTime)}</span></td><td><span class="history-label" aria-hidden="true">ระยะเวลาของรายการ</span><span>${duration(r)}</span></td></tr>`).join('')||'<tr><td colspan="6" class="empty">ไม่พบเหตุการณ์ที่ตรงกับตัวกรอง</td></tr>';
+ $('count').textContent=`${fmt(historyRows.length)} บันทึก`; $('pageInfo').textContent=`${historyRows.length?fmt(start+1):0}–${fmt(Math.min(start+size,historyRows.length))} · หน้า ${page}/${fmt(pages)}`;
  $('prev').disabled=page===1;$('next').disabled=page>=pages;
 }
 for(const id of fields)$(id).addEventListener(id==='search'?'input':'change',()=>{clearTimeout(timer);if(['from','to','month'].includes(id))selectedDay='';if(id==='month'&&$('month').value)calendarMonth=$('month').value;timer=setTimeout(()=>{page=1;render();},id==='search'?150:0);});
@@ -102,7 +109,7 @@ $('calendarLatest').onclick=()=>changeCalendar(latestMonth);
 $('calendarAll').onclick=()=>{selectedDay='';$('month').value=calendarMonth;page=1;render();};
 function showHistory(){$('historyTitle').scrollIntoView({behavior:'smooth',block:'start'});$('historyTitle').focus({preventScroll:true});}
 $('calendarDetails').onclick=showHistory;
-$('setpointTotals').onclick=e=>{
+function selectSetpointCard(e){
  const card=e.target.closest('[data-setpoint]');
  if(!card)return;
  const device=$('device');
@@ -110,11 +117,20 @@ $('setpointTotals').onclick=e=>{
  page=1;
  render();
  showHistory();
-};
+}
+$('setpointTotals').onclick=selectSetpointCard;
 $('ranking').onclick=e=>{const b=e.target.closest('[data-device]');if(b){$('device').value=$('device').value===b.dataset.device?'':b.dataset.device;page=1;render();}};
 $('clearSetpoint').onclick=()=>{$('device').value='';page=1;render();};
 function selectType(e){const b=e.target.closest('[data-type]');if(b){$('type').value=b.dataset.type;page=1;render();}}
 $('cards').onclick=selectType;$('typeCounts').onclick=selectType;
-$('dailySetpointGroups').onclick=e=>{const b=e.target.closest('[data-setpoint]');if(b){$('device').value=b.dataset.setpoint;$('type').value=b.dataset.setpointType;page=1;render();$('historyTitle').scrollIntoView({behavior:'smooth',block:'start'});}};
+$('dailySetpointGroups').onclick=e=>{
+ const button=e.target.closest('[data-setpoint]');
+ if(!button)return;
+ historySelection={name:button.dataset.setpoint,type:button.dataset.setpointType};
+ page=1;
+ renderRows();
+ showHistory();
+};
+$('clearHistorySelection').onclick=()=>{historySelection=null;page=1;renderRows();};
 $('export').onclick=()=>{const url=URL.createObjectURL(new Blob([csv(filtered)],{type:'text/csv;charset=utf-8'})),a=document.createElement('a');a.href=url;a.download=`event-reports-${selectedDay||$('month').value||dataset.year}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 render();

@@ -37,7 +37,6 @@ function renderPumpStation(config, station) {
   get('Level').textContent=valid ? value.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}):'N/A';
   get('Fill').style.height=valid?value+'%':'0%';
   get('Tank').setAttribute('aria-label',valid?`ระดับน้ำ ${config.id} ${value}%`:`ยังไม่มีข้อมูลระดับน้ำ ${config.id}`);
-  get('Time').textContent=station?.pumpTime?'ตรวจสถานะปั๊ม '+new Date(station.pumpTime).toLocaleString('th-TH-u-ca-gregory',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'}):'กำลังรอข้อมูลจากระบบ';
 }
 function renderStations(stations) {
   for (const config of pumpStationConfigs) renderPumpStation(config,(stations||[]).find(s=>s.id===config.id));

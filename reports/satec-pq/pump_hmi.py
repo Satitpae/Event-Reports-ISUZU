@@ -3,13 +3,20 @@ import os
 from hview_reader import read_value
 
 CHANNELS = ((1, 2), (4, 5), (7, 8))
+STATIONS = (
+    dict(id='P01', name='IN FRONT OF FACTORY (BODY)', count=3),
+    dict(id='P02', name='NEAR TOOL STORE', count=5),
+    dict(id='P03', name='BEHIND OF WWT. PLANT', count=7),
+    dict(id='P04', name='BEHIND OF BELT PRESS ROOM', count=1),
+)
 
 
-def build_pumps(signals, online):
+def build_pumps(signals, online, count=3):
     pumps = []
-    for number, (run, overload) in enumerate(CHANNELS, 1):
+    for number in range(1, count+1):
+        run, overload = number*3-2, number*3-1
         running, tripped = signals.get(run), signals.get(overload)
-        state = 'unknown'
+        state = 'unknown' if online else 'offline'
         if online:
             if tripped == 1:
                 state = 'overload'
@@ -20,22 +27,53 @@ def build_pumps(signals, online):
     return pumps
 
 
-def read_pump_signals(host, port):
+def read_pump_signals(host, port, device='PLC_P01', count=3):
     values = {}
-    for run, overload in CHANNELS:
+    for number in range(1, count+1):
+        run, overload = number*3-2, number*3-1
         for channel in (run, overload):
             try:
-                values[channel] = float(read_value(host, port, 'PLC_P01', f'P1!I/O {channel}'))
+                values[channel] = float(read_value(host, port, device, f'P1!I/O {channel}'))
             except (OSError, ValueError):
                 values[channel] = None
     return values
 
 
-def read_p01(password, devices, communication_error=False):
+def build_station(config, row, signals, plc_online, water_online, checked_at):
+    result = dict(id=config['id'], name=config['name'], count=config['count'],
+                  plcOnline=plc_online, waterOnline=water_online, errors={},
+                  waterLevel=None, waterTime=None, pumpTime=checked_at,
+                  pumps=build_pumps(signals,plc_online,config['count']))
+    if water_online and row:
+        result.update(waterLevel=row.get('WaterLevel_'+config['id']), waterTime=str(row['DataDateTime']))
+    if not water_online:
+        result['errors']['water']='DeviceOffline'
+    elif not row or result['waterLevel'] is None:
+        result['errors']['water']='NoWaterReading'
+    if not plc_online or any(p['state']=='unknown' for p in result['pumps']):
+        result['errors']['pumps']='SignalsUnavailable'
+    return result
+
+
+def station_panels(template):
+    panels=[]
+    for station in STATIONS:
+        tag=station['id'].lower()
+        panel=template.replace('p01',tag).replace('P-01',station['id'].replace('P','P-')).replace('PLC_P01','PLC_'+station['id'])
+        panel=panel.replace('IN FRONT OF FACTORY <small>(BODY)</small>',station['name'])
+        # CSS class names are shared; only element IDs and their references vary.
+        import re
+        panel=re.sub(r'class="([^"]*)"',lambda m:'class="'+m[1].replace(tag,'p01')+'"',panel)
+        panel=panel.replace('<section class="p01-station"',f'<section class="p01-station" data-station="{station["id"]}"')
+        panels.append(panel)
+    return '<div class="pump-stations">'+''.join(panels)+'</div>'
+
+
+def read_stations(password, devices, communication_error=False):
     from hmi_reader import timestamp
     import pymysql
-    result = dict(id='P01', name='IN FRONT OF FACTORY (BODY)', waterLevel=None,
-                  waterTime=None, errors={})
+    rows={}
+    water_error=None
     try:
         if not password:
             raise ValueError('MySQL password is not configured')
@@ -45,19 +83,25 @@ def read_p01(password, devices, communication_error=False):
                              connect_timeout=5, read_timeout=10,
                              cursorclass=pymysql.cursors.DictCursor) as connection:
             with connection.cursor() as cursor:
-                cursor.execute('SELECT DataDateTime,WaterLevel_P01 FROM datatbl_env_waterlevel '
-                               'WHERE Device=%s ORDER BY DataDateTime DESC LIMIT 1', ('WaterLevel_P01',))
-                row = cursor.fetchone()
-                if row:
-                    result.update(waterLevel=row['WaterLevel_P01'], waterTime=str(row['DataDateTime']))
+                for config in STATIONS:
+                    field='WaterLevel_'+config['id']
+                    cursor.execute(f'SELECT DataDateTime,{field} FROM datatbl_env_waterlevel '
+                                   'WHERE Device=%s ORDER BY DataDateTime DESC LIMIT 1',(field,))
+                    rows[config['id']]=cursor.fetchone()
     except Exception as error:
-        result['errors']['water'] = type(error).__name__
-    device = next((d for d in devices if d['device'] == 'PLC_P01'), {})
-    online = (not communication_error and device.get('readStatus') == 'value_received'
-              and device.get('communicationValue') == 0)
-    signals = read_pump_signals(os.environ.get('PQ_HVIEW_HOST', '127.0.0.1'),
-                                int(os.environ.get('PQ_HVIEW_PORT', '1001'))) if online else {}
-    result.update(pumps=build_pumps(signals, online), plcOnline=online, pumpTime=timestamp())
-    if not online or any(p['state'] == 'unknown' for p in result['pumps']):
-        result['errors']['pumps'] = 'SignalsUnavailable'
-    return result
+        water_error=type(error).__name__
+    def online(name):
+        device=next((d for d in devices if d['device']==name),{})
+        return (not communication_error and device.get('readStatus')=='value_received'
+                and device.get('communicationValue')==0)
+    results=[]
+    for config in STATIONS:
+        plc_online=online('PLC_'+config['id'])
+        water_online=online('WaterLevel_'+config['id'])
+        signals=read_pump_signals(os.environ.get('PQ_HVIEW_HOST','127.0.0.1'),
+                                  int(os.environ.get('PQ_HVIEW_PORT','1001')),
+                                  'PLC_'+config['id'],config['count']) if plc_online else {}
+        station=build_station(config,rows.get(config['id']),signals,plc_online,water_online,timestamp())
+        if water_error:station['errors']['water']=water_error;station['waterLevel']=None
+        results.append(station)
+    return results

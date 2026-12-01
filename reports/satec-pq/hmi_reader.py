@@ -86,8 +86,8 @@ def refresh(output, password):
         result['devices'] = previous.get('devices', [])
         result['communicationReadAt'] = previous.get('communicationReadAt')
         result['errors']['communication'] = type(error).__name__
-    from pump_hmi import read_p01
-    result['stationP01'] = read_p01(
+    from pump_hmi import read_stations
+    result['stations'] = read_stations(
         password, result['devices'],
         result['errors'].get('communication') not in (None, 'SomeDevicesUnavailable'),
     )

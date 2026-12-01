@@ -18,7 +18,7 @@ shell_file = shell_dir / 'pq-integrated-preview.html'
 shell_file.write_text(prepare_shell((ROOT / 'reports/pq-integrated-preview.html').read_text(encoding='utf-8')), encoding='utf-8')
 command += ['--add-data', str(shell_file) + ';.']
 command += ['--add-data', str(SOURCE / 'hmi-live.js') + ';.']
-for name in ('p01-panel.html', 'p01-panel.css', 'p01-panel.js'):
+for name in ('p01-panel.html', 'p01-panel.css', 'p01-panel.js', 'compact-layout.css'):
     command += ['--add-data', str(SOURCE / name) + ';.']
 mysql_cache = ROOT / '.cache/mysql-client'
 if mysql_cache.is_dir():

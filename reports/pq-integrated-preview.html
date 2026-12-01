@@ -267,7 +267,7 @@ const customerName = document.querySelector('header h1').textContent;
 for (const frame of frames) {
   const decorateReport = () => {
     const page = frame.contentDocument;
-    if (!page) return;
+    if (!page?.head || !page?.body) return;
     page.documentElement.dataset.theme = theme;
     page.documentElement.dataset.report = frame.id;
     if (!page.getElementById('preview-theme')) {
@@ -275,6 +275,8 @@ for (const frame of frames) {
       style.id = 'preview-theme';
       page.head.append(style);
     }
+    const compact = document.getElementById('compact-layout');
+    if (compact && !page.getElementById('compact-layout')) page.head.append(compact.cloneNode(true));
     page.querySelector('body > header')?.remove();
     const intro = page.querySelector('main > .heading');
     intro?.classList.add('report-intro');

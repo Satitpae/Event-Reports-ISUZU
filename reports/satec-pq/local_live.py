@@ -133,6 +133,7 @@ def main():
     from pump_hmi import station_panels
     shell_text = shell_text.replace('<div id="p01Mount"></div>', station_panels((ROOT / 'p01-panel.html').read_text(encoding='utf-8')))
     shell_text = shell_text.replace('</head>', '<style>'+(ROOT / 'p01-panel.css').read_text(encoding='utf-8')+'</style></head>')
+    shell_text = shell_text.replace('</head>', '<style id="compact-layout">'+(ROOT / 'compact-layout.css').read_text(encoding='utf-8')+'</style></head>')
     shell_text = shell_text.replace('</body>', '<script>'+(ROOT / 'p01-panel.js').read_text(encoding='utf-8')+'</script></body>')
     live_script = (ROOT / 'hmi-live.js').read_text(encoding='utf-8')
     shell_page = shell_text.replace('</body>', '<script>'+live_script+'</script></body>').encode('utf-8')

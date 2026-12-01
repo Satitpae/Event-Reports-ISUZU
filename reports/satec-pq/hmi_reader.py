@@ -86,6 +86,11 @@ def refresh(output, password):
         result['devices'] = previous.get('devices', [])
         result['communicationReadAt'] = previous.get('communicationReadAt')
         result['errors']['communication'] = type(error).__name__
+    from pump_hmi import read_p01
+    result['stationP01'] = read_p01(
+        password, result['devices'],
+        result['errors'].get('communication') not in (None, 'SomeDevicesUnavailable'),
+    )
     result['checkedAt'] = timestamp()
     temporary = output.with_suffix('.tmp')
     temporary.write_text(json.dumps(result, ensure_ascii=False, allow_nan=False), encoding='utf-8')

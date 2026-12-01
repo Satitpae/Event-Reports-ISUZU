@@ -1,0 +1,20 @@
+const {readFileSync}=require('node:fs');
+const vm=require('node:vm');
+const assert=require('node:assert/strict');
+const elements=new Map();
+function element(){return {textContent:'',style:{},dataset:{},setAttribute(k,v){this[k]=v;}};}
+const cards=[1,2,3].map(()=>{const e=element(),fields=new Map();e.querySelector=k=>{if(!fields.has(k))fields.set(k,element());return fields.get(k);};return e;});
+const context=vm.createContext({document:{querySelector:()=>element(),getElementById(id){if(!elements.has(id))elements.set(id,element());return elements.get(id);}}});
+elements.set('p01Pumps',{children:cards});
+vm.runInContext(readFileSync(__dirname+'/p01-panel.js','utf8'),context);
+context.renderP01({plcOnline:true,waterLevel:0,pumps:[{state:'running'},{state:'overload'},{state:'standby'}]});
+assert.deepEqual(cards.map(c=>c.dataset.state),['running','overload','standby']);
+assert.equal(elements.get('p01Level').textContent,'0.00');
+assert.equal(elements.get('p01Fill').style.height,'0%');
+context.renderP01({waterLevel:101,pumps:[{state:'invalid'}]});
+assert.equal(elements.get('p01Level').textContent,'—');
+assert.ok(cards.every(c=>c.dataset.state==='unknown'));
+context.renderP01(null);
+assert.ok(cards.every(c=>c.dataset.state==='unknown'));
+assert.match(elements.get('p01Plc').textContent,/ยังยืนยัน/);
+console.log('PASS: pump state rendering, zero level, invalid level, and disconnected state');

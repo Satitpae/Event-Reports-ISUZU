@@ -50,8 +50,10 @@ async function refreshHmi() {
           ' · ตรวจข้อมูลทุก 60 วินาที · เกณฑ์สีสำหรับการแสดงผล';
       }
     }
+    renderP01(snapshot.stationP01);
     renderCommunication(snapshot);
   } catch {
+    renderP01(null);
     if (document.documentElement.dataset.live === 'true') {
       document.getElementById('hmDataStatus').textContent = 'กำลังรอการเชื่อมต่อข้อมูล';
       document.getElementById('floodStatus').querySelector('.hm-footer').textContent = 'ติดต่อระบบอ่านข้อมูลไม่ได้ · กำลังลองใหม่';

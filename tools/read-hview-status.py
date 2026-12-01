@@ -1,6 +1,6 @@
 """Read HView device names and communication values over its TCP service."""
 import argparse
-from datetime import datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 import json
 import math
 from pathlib import Path
@@ -33,7 +33,35 @@ def safe_name(value):
     return value
 
 
-def read_device(host, port, name):
+def read_value(host, port, device, parameter):
+    return request(
+        host, port, f'<GETVAR {device}|{parameter}>',
+        f'<RETVAR {device}|{parameter}|',
+    )
+
+
+def read_calendar(host, port):
+    values = {
+        field: int(read_value(host, port, 'System', f'RTC!{field}'))
+        for field in ('Date', 'Day', 'Month', 'Year')
+    }
+    return date(values['Year'], values['Month'], values['Day']).toordinal() - values['Date']
+
+
+def decode_last_success(raw_date, raw_time, calendar_offset):
+    day = int(raw_date)
+    milliseconds = int(raw_time)
+    if day == 0:
+        return None
+    if not 0 <= milliseconds < 86400000:
+        raise ValueError('LastSuccessTime is outside a single day')
+    if calendar_offset is None:
+        return None
+    value = datetime.combine(date.fromordinal(day + calendar_offset), datetime.min.time())
+    return (value + timedelta(milliseconds=milliseconds)).isoformat(timespec='milliseconds')
+
+
+def read_device(host, port, name, calendar_offset=None):
     safe_name(name)
     result = {'device': name, 'communicationValue': None, 'source': None}
     try:
@@ -59,6 +87,16 @@ def read_device(host, port, name):
                     source=f'{name}!{parameter}',
                     readStatus='value_received',
                 )
+                try:
+                    raw_date = read_value(host, port, name, f'{topic}!LastSuccessDate')
+                    raw_time = read_value(host, port, name, f'{topic}!LastSuccessTime')
+                    result.update(
+                        lastSuccessDateRaw=raw_date,
+                        lastSuccessTimeRaw=raw_time,
+                        lastSuccess=decode_last_success(raw_date, raw_time, calendar_offset),
+                    )
+                except (OSError, ValueError, OverflowError) as error:
+                    result['lastSuccessError'] = str(error)
                 return result
             except (OSError, ValueError) as error:
                 errors.append(str(error))
@@ -75,20 +113,28 @@ def main():
     parser.add_argument('--device', action='append', help='Read only this device, repeatable')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    try:
+        calendar_offset = read_calendar(args.host, args.port)
+        calendar_error = None
+    except (OSError, ValueError, OverflowError) as error:
+        calendar_offset = None
+        calendar_error = str(error)
     if args.device:
         names = args.device
     else:
         devices = request(args.host, args.port, '<ENMDEV >', '<ENMDEV ')
         names = devices.split(',') if devices else []
     result = {
-        'readAt': datetime.now(timezone.utc).isoformat(timespec='seconds'),
         'host': args.host,
         'port': args.port,
         'devices': [
-            read_device(args.host, args.port, name)
+            read_device(args.host, args.port, name, calendar_offset)
             for name in names if name.casefold() != 'system'
         ],
     }
+    result['readAt'] = datetime.now(timezone.utc).isoformat(timespec='seconds')
+    if calendar_error:
+        result['calendarError'] = calendar_error
     payload = json.dumps(result, ensure_ascii=False, indent=2)
     if args.output:
         temporary = args.output.with_suffix(args.output.suffix + '.tmp')
